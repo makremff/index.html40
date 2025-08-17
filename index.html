@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎬 TON App</title>
+<style>
+body { margin:0; font-family: Arial, sans-serif; background:#f5f7fb; display:flex; justify-content:center; }
+.container { width:100%; max-width:400px; background:#f5f7fb; min-height:100vh; display:flex; flex-direction:column; }
+.header { background:#007bff; color:white; padding:15px; display:flex; align-items:center; justify-content:space-between; border-bottom-left-radius:12px; border-bottom-right-radius:12px; }
+.user-info { display:flex; flex-direction:column; }
+.user-info .name { font-weight:bold; font-size:16px; }
+.user-info .balance { font-size:14px; opacity:0.9; }
+.card { background:white; margin:15px; padding:15px; border-radius:12px; box-shadow:0 4px 10px rgba(0,0,0,0.05); }
+.card h3 { font-size:16px; margin-bottom:10px; color:#333; }
+#gamesGrid { display:grid; grid-template-columns:1fr; gap:15px; }
+@media(min-width:500px){ #gamesGrid{ grid-template-columns:1fr 1fr; } }
+#gameContainer { padding:10px; background:#f9f9f9; border-radius:12px; display:flex; flex-direction:column; align-items:center; }
+#question { font-size:18px; font-weight:bold; margin-bottom:10px; }
+#answerInput { padding:8px; width:60%; border-radius:8px; border:1px solid #ccc; text-align:center; margin-bottom:10px; }
+#submitAnswer { border:none; border-radius:8px; padding:8px 16px; font-weight:bold; cursor:pointer; margin-bottom:10px; background:#28a745; color:white; }
+#gameResult { margin-top:8px; font-weight:bold; }
+#dailyBalance { text-align:center; font-weight:bold; margin-bottom:10px; }
+.wallet-card { margin-top:10px; padding:10px; background:#fff3cd; border-radius:12px; text-align:center; }
+.wallet-card input { padding:6px; width:70%; border-radius:8px; border:1px solid #ccc; text-align:center; margin-bottom:6px; }
+.wallet-card button { border:none; border-radius:8px; padding:6px 12px; font-weight:bold; cursor:pointer; background:#ffc107; color:white; }
+#withdrawBtn { background:#17a2b8; margin-top:8px; display:none; }
+#withdrawResult { margin-top:5px; font-weight:bold; }
+.bottom-nav { margin-top:auto; display:flex; justify-content:space-around; padding:12px 0; background:linear-gradient(45deg,#5d2ff7,#00c6ff); border-top-left-radius:12px; border-top-right-radius:12px; }
+.bottom-nav div { color:white; font-size:14px; text-align:center; flex:1; cursor:pointer; }
+.bottom-nav div.active { font-weight:bold; border-bottom:2px solid white; padding-bottom:4px; }
+.page { display:none; }
+.page.active { display:block; }
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src='//libtl.com/sdk.js' data-zone='9731148' data-sdk='show_9731148'></script>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="user-info">
+      <div class="name" id="username">👤 User</div>
+      <div class="balance" id="balance">0 SHIB</div>
+    </div>
+    <div style="font-size:20px;">⋮</div>
+  </div>
+
+  <!-- Home -->
+  <div id="home" class="page active">
+    <div class="card">
+      <h3>🎬 Daily Ad Tasks</h3>
+      <div id="dailyBalance">
+        Today's Earnings: <span id="dailyShib">0</span> SHIB
+      </div>
+      <div id="gamesGrid">
+        <div id="gameContainer">
+          <div id="question"></div>
+          <input type="number" id="answerInput" placeholder="Your Answer">
+          <button id="submitAnswer">Submit</button>
+          <div id="gameResult"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C Wallet -->
+    <div class="wallet-card">
+      <div>Enter your C Wallet ID to withdraw</div>
+      <input type="text" id="cWallet" placeholder="C Wallet ID">
+      <button id="saveWallet">Save Wallet</button>
+      <button id="withdrawBtn">💰 Withdraw</button>
+      <div id="walletResult"></div>
+      <div id="withdrawResult"></div>
+    </div>
+  </div>
+
+  <!-- Bottom nav -->
+  <div class="bottom-nav">
+    <div class="active" onclick="showPage('home', this)">🏠 Home</div>
+  </div>
+</div>
+
+<script>
+// Telegram WebApp
+let tg = window.Telegram.WebApp;
+tg.expand();
+if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+    let user = tg.initDataUnsafe.user;
+    let name = user.username ? "@" + user.username : user.first_name + (user.last_name ? " " + user.last_name : "");
+    document.getElementById("username").innerText = name;
+}
+
+// Switch page
+function showPage(pageId, el) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+    document.querySelectorAll('.bottom-nav div').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+}
+
+// GAME LOGIC
+let currentAnswer = 0;
+let balance = parseFloat(localStorage.getItem("balance")) || 0;
+let dailyShib = parseFloat(localStorage.getItem("dailyShib")) || 0;
+
+// تحديث واجهة المستخدم
+document.getElementById("balance").innerText = balance + " SHIB";
+document.getElementById("dailyShib").innerText = dailyShib;
+
+function generateQuestion(){
+    let a = Math.floor(Math.random()*10)+1;
+    let b = Math.floor(Math.random()*10)+1;
+    let op = ['+','-','*'][Math.floor(Math.random()*3)];
+    currentAnswer = eval(`${a}${op}${b}`);
+    document.getElementById("question").innerText = `${a} ${op} ${b}`;
+    document.getElementById("answerInput").value = "";
+    document.getElementById("gameResult").innerText = "";
+}
+
+// Submit Answer
+document.getElementById("submitAnswer").addEventListener("click", () => {
+    let userAns = parseFloat(document.getElementById("answerInput").value);
+    if(userAns === currentAnswer){
+        document.getElementById("gameResult").innerText = "✅ Correct! Loading ads...";
+
+        // Rewarded Interstitial
+        show_9731148().then(() => {
+            balance += 30;
+            dailyShib += 30;
+            localStorage.setItem("balance", balance);
+            localStorage.setItem("dailyShib", dailyShib);
+            document.getElementById("balance").innerText = balance + " SHIB";
+            document.getElementById("dailyShib").innerText = dailyShib;
+
+            // In-App Interstitial
+            show_9731148({
+                type: 'inApp',
+                inAppSettings: {
+                    frequency: 2,
+                    capping: 0.1,
+                    interval: 30,
+                    timeout: 5,
+                    everyPage: false
+                }
+            }).catch(()=>{});
+
+        }).catch(()=>{
+            alert("Ad failed or cancelled! No SHIB awarded.");
+        });
+
+        generateQuestion();
+    } else {
+        document.getElementById("gameResult").innerText = "❌ Wrong! Try another question.";
+        generateQuestion();
+    }
+});
+
+// حفظ C Wallet
+document.getElementById("saveWallet").addEventListener("click", ()=>{
+    let wallet = document.getElementById("cWallet").value.trim();
+    if(wallet.length === 0){
+        document.getElementById("walletResult").innerText = "⚠️ Please enter a valid wallet ID!";
+        return;
+    }
+    localStorage.setItem("cWallet", wallet);
+    document.getElementById("walletResult").innerText = "✅ Wallet saved! Minimum withdrawal: 10000 SHIB";
+
+    // إظهار زر السحب
+    document.getElementById("withdrawBtn").style.display = "block";
+});
+
+// زر السحب
+document.getElementById("withdrawBtn").addEventListener("click", ()=>{
+    let wallet = localStorage.getItem("cWallet");
+    if(!wallet){
+        document.getElementById("withdrawResult").innerText = "⚠️ Wallet not found!";
+        return;
+    }
+    if(balance < 10000){
+        document.getElementById("withdrawResult").innerText = "⚠️ Minimum withdrawal is 10000 SHIB!";
+        return;
+    }
+
+    // عملية السحب - يمكن ربطها لاحقًا بالـ API الفعلي
+    document.getElementById("withdrawResult").innerText = `✅ Success! ${balance} SHIB sent to wallet ${wallet}`;
+
+    // إعادة ضبط الرصيد بعد السحب
+    balance = 0;
+    dailyShib = 0;
+    localStorage.setItem("balance", balance);
+    localStorage.setItem("dailyShib", dailyShib);
+    document.getElementById("balance").innerText = balance + " SHIB";
+    document.getElementById("dailyShib").innerText = dailyShib;
+});
+
+// بدء أول سؤال
+generateQuestion();
+</script>
+</body>
+</html>
